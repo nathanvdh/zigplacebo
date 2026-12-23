@@ -1,4 +1,7 @@
-/build*
+/build/
+/build-*/
+/zig-out/
+/.zig-cache/
 /tags
 /TAGS
 /demos/3rdparty
