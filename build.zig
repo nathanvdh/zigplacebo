@@ -462,6 +462,8 @@ fn addLibplacebo(b: *Build, target: Build.ResolvedTarget, optimize: std.builtin.
         \\#  include <libplacebo/utils/libav.h>
         \\# endif
         \\#endif
+        \\#undef pl_log_create
+        \\pl_log pl_log_create(int api_ver, const struct pl_log_params *params);
     );
     const translate_c = b.addTranslateC(.{
         .root_source_file = c_header,
@@ -480,6 +482,9 @@ fn addLibplacebo(b: *Build, target: Build.ResolvedTarget, optimize: std.builtin.
     });
     module.addImport("libplacebo_c", translate_c.createModule());
     module.linkLibrary(lib);
+    module.addConfigHeader(generated_public);
+    module.addIncludePath(root.path(b, "src/include"));
+    module.addCSourceFile(.{ .file = root.path(b, "zig/log_create.c") });
 
     return .{ .module = module, .artifact = lib, .public_config = generated_public.getOutputFile(), .options = opts };
 }
