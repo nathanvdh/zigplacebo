@@ -330,20 +330,48 @@ $ meson configure $DIR -Dtests=true
 $ ninja -C$DIR test
 ```
 
-### Using from a Zig project
+### Building with Zig
 
-This fork provides a Zig package wrapper around libplacebo. It exposes a
-`libplacebo` module whose `c` namespace contains the translated C API. The
-package build runs Meson and Ninja to build the native library, so both tools
-must be installed. Meson also needs the dependencies required by the enabled
-libplacebo backends; by default this package disables tests, demos, and
-shaderc.
-
-Add this revision to your project's `build.zig.zon` with `zig fetch`:
+This fork also supports building the native library directly with Zig:
 
 ```sh
-zig fetch --save git+https://github.com/nathanvdh/zigplacebo.git#4550d209ed71625664393eb5c56f3484549b4736
+zig build
 ```
+
+The build requires Zig 0.17 or newer and Python 3 for the bundled source
+generators. Optional system libraries are detected with `pkg-config`. Feature
+options accept `auto`, `enabled`, or `disabled`; `auto` is the default. OpenGL
+and Vulkan use bundled headers/generators, and shaderc is preferred over
+glslang when both are detected. Use `-Dvulkan-registry=/path/to/vk.xml` to
+select another Vulkan registry, or `-Dvulkan-sdk=/path/to/sdk` to add the SDK's
+`lib` directory for glslang.
+
+`zig build` installs the shared library, public headers, and `libplacebo.pc`
+under `zig-out`. Tests, demos, benchmarks, and fuzzers remain Meson-only.
+
+Some Meson parity work remains. Optional dependency discovery relies on
+`pkg-config` and does not cover every Meson CMake/linker/header lookup path.
+The `execinfo`, atomics, DXGI, and pthread capability checks and shaderc Vulkan
+1.3/1.4 checks are still approximations; the MinGW UCRT math workaround is not
+ported. The translated C namespace includes dav1d/libav declarations only when
+TranslateC can see their headers. Zig builds currently support shared libraries
+only. The parity checker covers sources, public headers, feature options, and
+feature macros; new generator inputs still need to be added explicitly. Keep
+the numeric package version in `build.zig.zon` aligned with `meson.build`; the
+Zig package suffix is removed from the library's reported upstream version.
+
+### Using from a Zig project
+
+This fork provides a Zig package wrapper around libplacebo. Its `libplacebo`
+module exposes the public C API through the `c` namespace. Consumers need Zig,
+Python 3, `pkg-config`, and any system libraries selected by build options.
+Add the package to your project's `build.zig.zon` with `zig fetch`:
+
+```sh
+zig fetch --save git+https://github.com/nathanvdh/zigplacebo.git#master
+```
+
+Replace `master` with a commit hash to pin a specific revision.
 
 Then request the dependency in `build.zig` and import its module into your
 application module:
@@ -367,8 +395,8 @@ const exe = b.addExecutable(.{ .name = "app", .root_module = app });
 
 In Zig source, access the translated C declarations through the module's `c`
 namespace, for example `@import("libplacebo").c.pl_log_create`. The module
-links the libplacebo artifact and libc for the consumer. The build output is
-placed in Zig's cache; no system-wide install step is needed.
+links the libplacebo artifact and libc for the consumer. `zig build` also
+installs headers and pkg-config metadata under `zig-out`.
 
 ### Benchmarking
 
