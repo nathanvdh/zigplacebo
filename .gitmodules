@@ -10,6 +10,3 @@
 [submodule "3rdparty/markupsafe"]
 	path = 3rdparty/markupsafe
 	url = https://github.com/pallets/markupsafe
-[submodule "3rdparty/fast_float"]
-	path = 3rdparty/fast_float
-	url = https://github.com/fastfloat/fast_float.git
