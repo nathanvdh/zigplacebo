@@ -418,12 +418,50 @@ fn addLibplacebo(b: *Build, target: Build.ResolvedTarget, optimize: std.builtin.
     }
 
     const c_header = b.addWriteFiles().add("libplacebo.h",
+        \\#include <libplacebo/config.h>
+        \\#include <libplacebo/cache.h>
+        \\#include <libplacebo/colorspace.h>
+        \\#include <libplacebo/common.h>
+        \\#include <libplacebo/compositor.h>
+        \\#include <libplacebo/dispatch.h>
+        \\#include <libplacebo/dither.h>
+        \\#include <libplacebo/dummy.h>
+        \\#include <libplacebo/filters.h>
+        \\#include <libplacebo/gamut_mapping.h>
+        \\#include <libplacebo/gpu.h>
         \\#include <libplacebo/log.h>
         \\#include <libplacebo/opengl.h>
+        \\#include <libplacebo/options.h>
+        \\#include <libplacebo/renderer.h>
+        \\#include <libplacebo/shaders.h>
+        \\#include <libplacebo/shaders/colorspace.h>
+        \\#include <libplacebo/shaders/custom.h>
+        \\#include <libplacebo/shaders/deinterlacing.h>
+        \\#include <libplacebo/shaders/dithering.h>
+        \\#include <libplacebo/shaders/film_grain.h>
+        \\#include <libplacebo/shaders/icc.h>
+        \\#include <libplacebo/shaders/lut.h>
+        \\#include <libplacebo/shaders/motion.h>
+        \\#include <libplacebo/shaders/sampling.h>
         \\#include <libplacebo/swapchain.h>
-        \\static inline pl_log peek_pl_log_create(int api_ver, const struct pl_log_params *params) {
-        \\    return pl_log_create(api_ver, params);
-        \\}
+        \\#include <libplacebo/tone_mapping.h>
+        \\#include <libplacebo/utils/dolbyvision.h>
+        \\#include <libplacebo/utils/frame_queue.h>
+        \\#include <libplacebo/utils/upload.h>
+        \\#include <libplacebo/vulkan.h>
+        \\#if defined(_WIN32) && defined(__has_include)
+        \\# if __has_include(<d3d11.h>)
+        \\#  include <libplacebo/d3d11.h>
+        \\# endif
+        \\#endif
+        \\#if defined(__has_include)
+        \\# if __has_include(<dav1d/dav1d.h>)
+        \\#  include <libplacebo/utils/dav1d.h>
+        \\# endif
+        \\# if __has_include(<libavformat/avformat.h>)
+        \\#  include <libplacebo/utils/libav.h>
+        \\# endif
+        \\#endif
     );
     const translate_c = b.addTranslateC(.{
         .root_source_file = c_header,
@@ -446,11 +484,36 @@ fn addLibplacebo(b: *Build, target: Build.ResolvedTarget, optimize: std.builtin.
     return .{ .module = module, .artifact = lib, .public_config = generated_public.getOutputFile(), .options = opts };
 }
 
+fn boolStr(value: bool) []const u8 {
+    return if (value) "1" else "0";
+}
+
 pub fn build(b: *Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const libplacebo = addLibplacebo(b, target, optimize, b.path("."));
     b.installArtifact(libplacebo.artifact);
+
+    const public_headers = [_][]const u8{
+        "cache.h",                "colorspace.h",     "common.h",                "compositor.h",        "d3d11.h",                "dispatch.h",          "dither.h",            "dummy.h",
+        "filters.h",              "gamut_mapping.h",  "gpu.h",                   "log.h",               "opengl.h",               "options.h",           "renderer.h",          "shaders.h",
+        "shaders/colorspace.h",   "shaders/custom.h", "shaders/deinterlacing.h", "shaders/dithering.h", "shaders/film_grain.h",   "shaders/icc.h",       "shaders/lut.h",       "shaders/motion.h",
+        "shaders/sampling.h",     "swapchain.h",      "tone_mapping.h",          "utils/dav1d.h",       "utils/dav1d_internal.h", "utils/dolbyvision.h", "utils/frame_queue.h", "utils/libav.h",
+        "utils/libav_internal.h", "utils/upload.h",   "vulkan.h",
+    };
+    for (public_headers) |header| {
+        const source = b.path(b.fmt("src/include/libplacebo/{s}", .{header}));
+        const destination = b.fmt("libplacebo/{s}", .{header});
+        b.getInstallStep().dependOn(&b.addInstallHeaderFile(source, destination).step);
+    }
+    b.getInstallStep().dependOn(&b.addInstallHeaderFile(libplacebo.public_config, "libplacebo/config.h").step);
+
+    const version = Package.version[0 .. std.mem.indexOfScalar(u8, Package.version, '-') orelse Package.version.len];
+    const pc = b.addWriteFiles().add("libplacebo.pc", b.fmt(
+        "prefix=${{pcfiledir}}/../..\nlibdir=${{prefix}}/lib\nincludedir=${{prefix}}/include\n\nName: libplacebo\nDescription: Reusable library for GPU-accelerated video/image rendering\nVersion: {s}\npl_has_opengl={s}\npl_has_gl_proc_addr={s}\npl_has_vulkan={s}\npl_has_vk_proc_addr={s}\npl_has_d3d11={s}\npl_has_shaderc={s}\npl_has_glslang={s}\npl_has_lcms={s}\npl_has_dovi={s}\npl_has_libdovi={s}\npl_has_xxhash={s}\nLibs: -L${{libdir}} -lplacebo\nCflags: -I${{includedir}}\n",
+        .{ version, boolStr(libplacebo.options.opengl), boolStr(libplacebo.options.gl_proc_addr), boolStr(libplacebo.options.vulkan), boolStr(libplacebo.options.vk_proc_addr), boolStr(libplacebo.options.d3d11), boolStr(libplacebo.options.shaderc), boolStr(libplacebo.options.glslang), boolStr(libplacebo.options.lcms), boolStr(libplacebo.options.dovi), boolStr(libplacebo.options.libdovi), boolStr(libplacebo.options.xxhash) },
+    ));
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(pc, .lib, "pkgconfig/libplacebo.pc").step);
 }
 
 pub fn dependency(b: *Build, target: Build.ResolvedTarget, optimize: std.builtin.Optimize) Libplacebo {
