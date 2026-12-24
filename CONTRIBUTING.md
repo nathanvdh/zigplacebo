@@ -14,6 +14,7 @@
   - Never put a code movement in the same commit as adding new functionality.
 - Make as many independent commits as you can. A commit that adds a new public API must be separate from the commit that first uses it. Exception: a local/static helper used only by the new code may come in the same commit as that code.
 - Every commit must compile and pass tests by itself. (e.g. `git rebase -x 'ninja -Cbuild test'`)
+- When rebasing upstream, run `python3 tools/check_zig_parity.py` before building to catch source, header, and feature-option drift in the Zig port.
 
 # Tests
 
