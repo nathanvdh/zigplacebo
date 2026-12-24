@@ -330,6 +330,46 @@ $ meson configure $DIR -Dtests=true
 $ ninja -C$DIR test
 ```
 
+### Using from a Zig project
+
+This fork provides a Zig package wrapper around libplacebo. It exposes a
+`libplacebo` module whose `c` namespace contains the translated C API. The
+package build runs Meson and Ninja to build the native library, so both tools
+must be installed. Meson also needs the dependencies required by the enabled
+libplacebo backends; by default this package disables tests, demos, and
+shaderc.
+
+Add this revision to your project's `build.zig.zon` with `zig fetch`:
+
+```sh
+zig fetch --save git+https://github.com/nathanvdh/zigplacebo.git#4550d209ed71625664393eb5c56f3484549b4736
+```
+
+Then request the dependency in `build.zig` and import its module into your
+application module:
+
+```zig
+const placebo_dep = b.dependency("libplacebo", .{
+    .target = target,
+    .optimize = optimize,
+});
+
+const app = b.addModule("app", .{
+    .root_source_file = b.path("src/main.zig"),
+    .target = target,
+    .optimize = optimize,
+    .link_libc = true,
+});
+app.addImport("libplacebo", placebo_dep.module("libplacebo"));
+
+const exe = b.addExecutable(.{ .name = "app", .root_module = app });
+```
+
+In Zig source, access the translated C declarations through the module's `c`
+namespace, for example `@import("libplacebo").c.pl_log_create`. The module
+links the libplacebo artifact and libc for the consumer. The build output is
+placed in Zig's cache; no system-wide install step is needed.
+
 ### Benchmarking
 
 A naive benchmark suite is provided as an extra test case, disabled by default
